@@ -1,0 +1,49 @@
+name: Cancella foto scadute
+
+# Ogni 15 minuti cancella le foto la cui scadenza e' passata.
+# Il nome di ogni foto e' <scadenza in secondi>-<codice>.jpg
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pulizia
+  cancel-in-progress: false
+
+jobs:
+  pulizia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Cancella le foto scadute e svuota la cronologia
+        run: |
+          BASE=$(git rev-parse HEAD)
+          NOW=$(date +%s)
+          DELETED=0
+          shopt -s nullglob
+          for f in foto/*.jpg; do
+            b=$(basename "$f")
+            e=${b%%-*}
+            if [[ "$e" =~ ^[0-9]+$ ]] && [ "$e" -lt "$NOW" ]; then
+              git rm -q "$f"
+              DELETED=$((DELETED+1))
+            fi
+          done
+          echo "Foto scadute: $DELETED"
+          if [ "$DELETED" -eq 0 ]; then exit 0; fi
+
+          # Nuova cronologia con un solo commit: le foto cancellate
+          # non restano nelle versioni precedenti del repository.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan pulito
+          git commit -q -m "Pulizia: cancellate $DELETED foto scadute"
+          # Se nel frattempo il tablet ha caricato una foto nuova, non sovrascrive: riprova al giro dopo
+          git push --force-with-lease=main:$BASE origin pulito:main
