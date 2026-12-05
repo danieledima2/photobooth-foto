@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>La tua foto · Photobooth</title>
+<style>
+  :root { --accent: #ff4757; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: #0d0d12; color: #f5f5f7;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; align-items: center; padding: 28px 18px 40px;
+  }
+  h1 { font-size: 30px; margin: 0 0 6px; font-weight: 900; letter-spacing: -0.02em; }
+  p.sub { margin: 0 0 22px; color: #a0a0ad; text-align: center; }
+  #photo { max-width: min(100%, 560px); max-height: 70vh; border-radius: 6px; box-shadow: 0 20px 60px rgba(0,0,0,.6); display: none; }
+  .btns { display: flex; gap: 12px; margin-top: 22px; flex-wrap: wrap; justify-content: center; }
+  .btn {
+    border: 0; border-radius: 14px; padding: 16px 26px; font-size: 18px; font-weight: 800;
+    background: var(--accent); color: #fff; text-decoration: none; cursor: pointer;
+  }
+  .btn.alt { background: #fff; color: #111; }
+  .wait { max-width: 420px; text-align: center; background: #17171f; border-radius: 20px; padding: 30px 24px; }
+  .wait h2 { margin: 10px 0 8px; }
+  .wait p { color: #c8c8d0; line-height: 1.5; }
+  .spinner { width: 46px; height: 46px; margin: 0 auto; border-radius: 50%; border: 5px solid rgba(255,255,255,.2); border-top-color: var(--accent); animation: spin .9s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .hint { color: #a0a0ad; font-size: 14px; margin-top: 14px; text-align: center; max-width: 420px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>📸 La tua foto</h1>
+  <p class="sub" id="sub">Grazie per essere passato dal photobooth!</p>
+
+  <img id="photo" alt="La tua foto del photobooth">
+
+  <div class="btns" id="btns" hidden>
+    <button class="btn" id="save">Scarica la foto</button>
+    <button class="btn alt" id="share" hidden>Condividi</button>
+  </div>
+  <p class="hint" id="hint" hidden>Su iPhone puoi anche tenere premuto sulla foto e scegliere “Salva nelle foto”.</p>
+
+  <div class="wait" id="wait" hidden>
+    <div class="spinner"></div>
+    <h2>La foto non è ancora pronta</h2>
+    <p>Il photobooth la caricherà a breve (di solito alla fine dell'evento).<br>
+    <strong>Salva questa pagina</strong> o riaprila più tardi dallo stesso QR code: la foto comparirà qui da sola.</p>
+  </div>
+
+  <div class="wait" id="bad" hidden>
+    <h2>Link non valido</h2>
+    <p>Inquadra di nuovo il QR code del photobooth.</p>
+  </div>
+
+<script>
+  // l'indirizzo e' del tipo https://UTENTE.github.io/REPOSITORY/?f=CODICE
+  const id = new URLSearchParams(location.search).get('f') || '';
+  const owner = location.hostname.split('.')[0];
+  const repo = location.pathname.split('/').filter(Boolean)[0] || 'photobooth-foto';
+  const $ = (x) => document.getElementById(x);
+  let blob = null;
+
+  async function tryLoad() {
+    const url = `https://raw.githubusercontent.com/${owner}/${repo}/main/foto/${id}.jpg?t=${Date.now()}`;
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) throw new Error(r.status);
+      blob = await r.blob();
+      $('photo').src = URL.createObjectURL(blob);
+      $('photo').style.display = 'block';
+      $('wait').hidden = true;
+      $('btns').hidden = false;
+      $('hint').hidden = !/iPhone|iPad/.test(navigator.userAgent);
+      const file = new File([blob], `photobooth-${id}.jpg`, { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) $('share').hidden = false;
+    } catch (e) {
+      $('wait').hidden = false;
+      setTimeout(tryLoad, 20000);
+    }
+  }
+
+  $('save').addEventListener('click', () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `photobooth-${id}.jpg`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  });
+  $('share').addEventListener('click', async () => {
+    try {
+      await navigator.share({ files: [new File([blob], `photobooth-${id}.jpg`, { type: 'image/jpeg' })] });
+    } catch (e) { /* annullato */ }
+  });
+
+  if (/^[A-Za-z0-9]{6,40}$/.test(id)) tryLoad();
+  else $('bad').hidden = false;
+</script>
+</body>
+</html>
