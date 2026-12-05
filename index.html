@@ -29,11 +29,14 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .hint { color: #a0a0ad; font-size: 14px; margin-top: 14px; text-align: center; max-width: 420px; }
   [hidden] { display: none !important; }
+  .expiry { margin: 0 0 20px; max-width: 520px; text-align: center; background: #3a1d22; color: #ffd6db; border-radius: 14px; padding: 12px 18px; font-size: 15px; line-height: 1.45; }
 </style>
 </head>
 <body>
   <h1>📸 La tua foto</h1>
   <p class="sub" id="sub">Grazie per essere passato dal photobooth!</p>
+
+  <p class="expiry" id="expiry" hidden></p>
 
   <img id="photo" alt="La tua foto del photobooth">
 
@@ -50,6 +53,11 @@
     <strong>Salva questa pagina</strong> o riaprila più tardi dallo stesso QR code: la foto comparirà qui da sola.</p>
   </div>
 
+  <div class="wait" id="gone" hidden>
+    <h2>Questa foto è stata cancellata</h2>
+    <p id="goneText">Le foto del photobooth restano online solo per un tempo limitato.</p>
+  </div>
+
   <div class="wait" id="bad" hidden>
     <h2>Link non valido</h2>
     <p>Inquadra di nuovo il QR code del photobooth.</p>
@@ -57,14 +65,18 @@
 
 <script>
   // l'indirizzo e' del tipo https://UTENTE.github.io/REPOSITORY/?f=CODICE
-  const id = new URLSearchParams(location.search).get('f') || '';
+  const params = new URLSearchParams(location.search);
+  const id = params.get('f') || '';
+  const exp = Number(params.get('e') || 0);  // scadenza (secondi)
   const owner = location.hostname.split('.')[0];
   const repo = location.pathname.split('/').filter(Boolean)[0] || 'photobooth-foto';
   const $ = (x) => document.getElementById(x);
   let blob = null;
 
   async function tryLoad() {
-    const url = `https://raw.githubusercontent.com/${owner}/${repo}/main/foto/${id}.jpg?t=${Date.now()}`;
+    if (exp && Date.now() > exp * 1000) return showGone();
+    const name = exp ? `${exp}-${id}` : id;
+    const url = `https://raw.githubusercontent.com/${owner}/${repo}/main/foto/${name}.jpg?t=${Date.now()}`;
     try {
       const r = await fetch(url, { cache: 'no-store' });
       if (!r.ok) throw new Error(r.status);
@@ -96,8 +108,29 @@
     } catch (e) { /* annullato */ }
   });
 
-  if (/^[A-Za-z0-9]{6,40}$/.test(id)) tryLoad();
-  else $('bad').hidden = false;
+  function when(sec) {
+    const d = new Date(sec * 1000);
+    return d.toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) +
+      ' alle ' + d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' });
+  }
+  function showGone() {
+    $('wait').hidden = true; $('btns').hidden = true; $('hint').hidden = true;
+    $('photo').style.display = 'none'; $('expiry').hidden = true;
+    $('gone').hidden = false;
+    $('goneText').textContent = `Era disponibile fino a ${when(exp)}. Le foto del photobooth restano online solo per un tempo limitato.`;
+  }
+
+  if (/^[A-Za-z0-9]{6,40}$/.test(id)) {
+    if (exp) {
+      $('expiry').hidden = false;
+      $('expiry').innerHTML = `⏳ Questa foto resta online fino a <strong>${when(exp)}</strong>, poi verrà cancellata automaticamente. Scaricala prima!`;
+      // alla scadenza la pagina smette di mostrarla
+      setTimeout(showGone, Math.max(0, exp * 1000 - Date.now()) + 1000);
+    }
+    tryLoad();
+  } else {
+    $('bad').hidden = false;
+  }
 </script>
 </body>
 </html>
